@@ -118,6 +118,23 @@ srv.server_close()
 r = sync.run(base)
 check("连不上网站时继续用手头的资料，并说明原因", r["count"] == N + 1 and "连不上" in r["error"], str(r))
 
+# 装了新版程序：自带的那份比以前下载的还新（日期一样）→ 用自带的，并且马上要再更新
+same = json.loads((sync.CACHE / "data" / "dramas.json").read_text(encoding="utf-8"))
+keep = (sync.CACHE / "data" / "dramas.json").read_bytes()
+same["updated"] = bundled["updated"]
+(sync.CACHE / "data" / "dramas.json").write_text(json.dumps(same, ensure_ascii=False), encoding="utf-8")
+real_at = sync.bundled_at
+sync.bundled_at = lambda: time.time() + 60
+check("自带的资料更新时用自带的", sync.active_root() == sync.BUNDLED)
+st = sync._state(); st["tried_at"] = 0; sync._save_state(st)
+(data / "settings.json").write_text(json.dumps({"auto_sync": True}), encoding="utf-8")
+check("这时不等 72 小时就会再更新", sync.due() is True)
+(data / "settings.json").write_text(json.dumps({"auto_sync": False}), encoding="utf-8")
+sync.bundled_at = lambda: 0.0
+check("下载的比自带的晚时用下载的", sync.active_root() == sync.CACHE)
+sync.bundled_at = real_at
+(sync.CACHE / "data" / "dramas.json").write_bytes(keep)
+
 with _demo.Server(PORT, data):
     check("下载的资料在程序里用上了", _demo.call(PORT, "/api/state")["data"]["count"] == N + 1)
     code, _, b = raw("/data/dramas.json")

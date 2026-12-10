@@ -70,9 +70,20 @@ def active_root() -> Path:
     """现在用哪一份：下载的那份完整且不比自带的旧，就用下载的。"""
     cached, bundled = _info(_read_json(CACHE / DATA_FILE)), _info(_read_json(BUNDLED / DATA_FILE))
     if cached and all((CACHE / f).is_file() for f in SITE_FILES):
-        if not bundled or cached["updated"] >= bundled["updated"]:
+        if not bundled or cached["updated"] > bundled["updated"]:
+            return CACHE
+        # 日期一样时看哪份拿得晚：装了新版程序后，自带的那份可能比以前下载的还新（网站改了页面但日期没变）
+        if cached["updated"] == bundled["updated"] and float(_state().get("synced_at") or 0) >= bundled_at():
             return CACHE
     return BUNDLED
+
+
+def bundled_at() -> float:
+    """自带的那份是什么时候从网站取的（tools/fetch_site.py 写的）。"""
+    try:
+        return float((_read_json(BUNDLED / "stamp.json") or {}).get("fetched_at") or 0)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def find_file(rel: str):
@@ -146,7 +157,7 @@ def run(base=LIVE):
         msg = f"更新好了：共 {new_info['count']} 部" + (f"，新增 {added} 部" if added else "，没有新剧")
         if failed:
             msg += f"（{failed} 张封面没下载下来，下次再补）"
-        _save_state({"synced_at": time.time(), "ok": True, "message": msg, "error": ""})
+        _save_state({"synced_at": time.time(), "tried_at": time.time(), "ok": True, "message": msg, "error": ""})
         diag.log(f"资料更新：{new_info}，新下载封面 {len(missing) - failed}，失败 {failed}，用时 {time.time() - t0:.0f} 秒")
     except Exception as e:
         err = str(e) if isinstance(e, SyncError) else "连不上剧探网站，等网络好了会自动再试"
@@ -170,6 +181,8 @@ def due() -> bool:
     if not config.load().get("auto_sync", True) or _running:
         return False
     s, now = _state(), time.time()
+    if active_root() == BUNDLED and CACHE.exists() and now - float(s.get("tried_at") or 0) >= 600:
+        return True   # 下载的那份已经比自带的旧了（刚升级过程序），不等 72 小时，马上再取一次
     if now - float(s.get("synced_at") or 0) < INTERVAL:
         return False
     return now - float(s.get("tried_at") or 0) >= RETRY_AFTER_FAIL

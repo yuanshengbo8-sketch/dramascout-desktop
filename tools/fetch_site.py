@@ -29,6 +29,8 @@ if st.get("error") or st["source"] != "downloaded":
 dst = ROOT / "app" / "site"
 shutil.rmtree(dst, ignore_errors=True)
 shutil.copytree(tmp / "site", dst)
+import json, time  # noqa: E402,E401
+(dst / "stamp.json").write_text(json.dumps({"fetched_at": time.time()}), encoding="utf-8")
 shutil.rmtree(tmp, ignore_errors=True)
 n = len(list((dst / "assets" / "covers").glob("*")))
 print(f"好了：{st['count']} 部剧，资料日期 {st['updated']}，封面 {n} 张 → {dst}")
