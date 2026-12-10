@@ -1,5 +1,5 @@
 # 用户数据：内容、设置（可能含密钥）——绝不能提交
-data/
+/data/
 # Python
 .venv/
 __pycache__/
